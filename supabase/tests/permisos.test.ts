@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 
 const raiz = join(__dirname, "..");
@@ -36,7 +37,7 @@ const socio = (club: string, nombre: string, tel: string, email: string | null =
   ]);
 
 beforeAll(async () => {
-  db = new PGlite();
+  db = new PGlite({ extensions: { btree_gist } });
   await db.exec(readFileSync(join(__dirname, "entorno.sql"), "utf8"));
   for (const archivo of readdirSync(join(raiz, "migrations")).sort()) {
     await db.exec(readFileSync(join(raiz, "migrations", archivo), "utf8"));
@@ -237,5 +238,179 @@ describe("dueño", () => {
     await falla("insert into canchas (club_id, nombre, deporte) values ($1, 'x', 'padel')", [club], /row-level security/);
     await falla("insert into personal (club_id, email, nombre, rol) values ($1, 'a@x.com', 'A', 'dueno')", [club], /row-level security/);
     await falla("insert into storage.objects (bucket_id, name) values ('canchas', $1)", [`${club}/a.jpg`], /row-level security/);
+  });
+});
+
+describe("grilla", () => {
+  let hoy: string;
+  let cancha2: string;
+  const dia = (n: number) => uno(`select ($1::date + $2::int)::text`, [hoy, n]);
+  const CARGAR = `select cargar_turno(p_club => $1, p_tipo => $2, p_canchas => $3, p_fecha => $4, p_inicio_min => $5,
+    p_fin_min => $6, p_nombre => $7, p_semanal => $8, p_saltear => $9)`;
+  type Turno = Partial<{
+    tipo: string; canchas: string[]; fecha: string; de: number; a: number; nombre: string; semanal: boolean; saltear: boolean;
+  }>;
+  const datos = (t: Turno = {}) => [
+    club, t.tipo ?? "partido", t.canchas ?? [cancha], t.fecha ?? hoy, t.de ?? 1080, t.a ?? 1170, t.nombre ?? "Ana",
+    t.semanal ?? false, t.saltear ?? false,
+  ];
+  const cargar = (t: Turno = {}) => uno<number>(CARGAR, datos(t));
+  const noCarga = (t: Turno, motivo: RegExp) => falla(CARGAR, datos(t), motivo);
+  const cuantas = (donde = "true") => uno<number>(`select count(*)::int from reservas where ${donde}`);
+
+  beforeEach(async () => {
+    hoy = await uno("select private.hoy($1)::text", [club]);
+    cancha2 = await uno("select id from canchas where nombre = 'Pádel 2'");
+    await como("encargado");
+  });
+
+  test("el encargado carga una reserva y la base le pone precio y seña", async () => {
+    expect(await cargar()).toBe(1);
+    expect((await db.query("select precio, sena, estado, creado_por from reservas")).rows).toEqual([
+      { precio: 56000, sena: 14000, estado: "confirmada", creado_por: id.encargado },
+    ]);
+  });
+
+  test("nunca dos turnos en la misma cancha y horario", async () => {
+    await cargar();
+    await noCarga({}, /ocupado/);
+    await noCarga({ de: 1140, a: 1200 }, /ocupado/);
+    await noCarga({ de: 1020, a: 1110, tipo: "clase" }, /ocupado/);
+    await cargar({ de: 1170, a: 1260 }); // pegado, no se pisa
+    await cargar({ canchas: [cancha2] });
+    await cargar({ fecha: await dia(1) });
+    // Tampoco escribiendo directo en la tabla, sin pasar por las funciones.
+    await comoAdmin();
+    await falla(
+      `insert into reservas (club_id, cancha_id, tipo, fecha, inicio_min, fin_min) values ($1, $2, 'otro', $3, 1100, 1130)`,
+      [club, cancha, hoy], /reservas_sin_superponer/,
+    );
+  });
+
+  test("al cancelar se libera el horario y queda el registro", async () => {
+    await cargar();
+    await db.query("select cancelar_turno(id) from reservas");
+    await cargar();
+    expect(await cuantas("estado = 'cancelada' and cancelado_en is not null and cancelado_por is not null")).toBe(1);
+    await falla("select editar_turno(id, cancha_id, fecha, 1200, 1290, null, 'x') from reservas where estado = 'cancelada'", [], /ya estaba cancelado/);
+  });
+
+  test("respeta horario, intervalo, fechas y precios cargados", async () => {
+    await noCarga({ de: 450, a: 540 }, /fuera del horario/);
+    await noCarga({ de: 1380, a: 1470 }, /fuera del horario/);
+    await cargar({ de: 1350, a: 1440 }); // termina justo a las 24
+    await noCarga({ de: 1085, a: 1175 }, /cada 30 minutos/);
+    await noCarga({ de: 600, a: 600 }, /después/);
+    await noCarga({ de: 600, a: 630 }, /No hay un precio/);
+    await noCarga({ fecha: await dia(-1) }, /ya pasó/);
+    await noCarga({ fecha: await dia(181) }, /180 días/);
+    await noCarga({ nombre: " " }, /reservas_titular/);
+    await comoAdmin();
+    await db.query("update horarios set abierto = false where dia = extract(dow from $1::date)", [hoy]);
+    await db.query("update canchas set activa = false where id = $1", [cancha2]);
+    await como("encargado");
+    await noCarga({}, /cerrado/);
+    await noCarga({ canchas: [cancha2], fecha: await dia(1) }, /no está en uso/);
+  });
+
+  test("bloquea varias canchas de una vez, sin precio", async () => {
+    await cargar({ canchas: [cancha2] });
+    const torneo = { tipo: "torneo", canchas: [cancha, cancha2], de: 480, a: 1440, nombre: "Torneo" };
+    await noCarga(torneo, /ocupado/);
+    expect(await cuantas()).toBe(1); // o todo o nada
+    expect(await cargar({ ...torneo, saltear: true })).toBe(1);
+    expect(await cuantas("tipo = 'torneo' and precio is null")).toBe(1);
+    await noCarga({ canchas: [cancha, cancha2], fecha: await dia(1) }, /Elegí la cancha/);
+  });
+
+  describe("turnos fijos", () => {
+    test("ocupan todas las semanas y la tarea diaria agrega las que siguen", async () => {
+      expect(await cargar({ semanal: true })).toBe(27);
+      await noCarga({ fecha: await dia(175) }, /ocupado/);
+      await comoAdmin();
+      await db.query("select private.extender_turnos_fijos()");
+      expect(await cuantas()).toBe(27);
+      await db.query("delete from reservas where fecha > $1", [await dia(154)]);
+      await db.query("update turnos_fijos set cargado_hasta = $1", [await dia(154)]);
+      await db.query("select private.extender_turnos_fijos()");
+      expect(await cuantas()).toBe(27);
+    });
+
+    test("si una semana está ocupada, avisa cuál o la saltea", async () => {
+      const ocupada = await dia(14);
+      await cargar({ fecha: ocupada });
+      await db.exec("savepoint s");
+      const error = await db.query(CARGAR, datos({ semanal: true })).catch((e) => e);
+      await db.exec("rollback to savepoint s");
+      expect(JSON.parse(error.detail)).toEqual({ ocupados: [{ cancha, fecha: ocupada }], libres: 26 });
+      expect(await uno("select count(*)::int from turnos_fijos")).toBe(0);
+      expect(await cargar({ semanal: true, saltear: true })).toBe(26);
+    });
+
+    test("se cancela una sola semana o todas las que siguen", async () => {
+      await cargar({ semanal: true });
+      const cancelar = "select cancelar_turno(id, $2) from reservas where fecha = $1";
+      await db.query(cancelar, [await dia(7), false]);
+      expect(await cuantas("estado = 'confirmada'")).toBe(26);
+      await db.query(cancelar, [await dia(21), true]);
+      expect(await cuantas("estado = 'confirmada'")).toBe(2);
+      await comoAdmin();
+      await db.query("update turnos_fijos set cargado_hasta = $1", [await dia(14)]);
+      await db.query("select private.extender_turnos_fijos()");
+      expect(await cuantas("estado = 'confirmada'")).toBe(2);
+    });
+
+    test("un precio nuevo alcanza a los fijos que vienen, no a las reservas sueltas", async () => {
+      await cargar({ semanal: true });
+      await cargar({ fecha: await dia(1) });
+      await como("dueno");
+      await db.query("update tarifas set precio = 60000 where deporte = 'padel' and duracion_min = 90");
+      expect(await cuantas("precio = 60000 and sena = 15000")).toBe(26);
+      expect((await db.query("select fecha::text from reservas where precio = 56000 order by fecha")).rows).toEqual([
+        { fecha: hoy }, { fecha: await dia(1) },
+      ]);
+      await db.query("delete from tarifas where deporte = 'padel' and duracion_min = 90");
+      expect(await cuantas("precio = 60000")).toBe(26);
+    });
+  });
+
+  test("mover un turno recalcula el precio; cambiar la nota no", async () => {
+    await cargar();
+    await cargar({ canchas: [cancha2] });
+    const turno = await uno("select id from reservas where cancha_id = $1", [cancha]);
+    await como("dueno");
+    await db.query("update tarifas set precio = 60000 where duracion_min = 90");
+    await como("encargado");
+    const EDITAR = "select editar_turno($1, $2, $3, $4, $5, null, 'Ana', null, 'Trae pelotas')";
+    const precio = () => uno<number>("select precio from reservas where id = $1", [turno]);
+    await db.query(EDITAR, [turno, cancha, hoy, 1080, 1170]);
+    expect(await precio()).toBe(56000);
+    await falla(EDITAR, [turno, cancha2, hoy, 1080, 1170], /ocupado/);
+    await db.query(EDITAR, [turno, cancha2, hoy, 1200, 1290]);
+    expect(await precio()).toBe(60000);
+    await db.query(EDITAR, [turno, cancha2, hoy, 1200, 1260]);
+    expect(await precio()).toBe(44000);
+  });
+
+  test("solo el equipo del club ve y toca la grilla", async () => {
+    await cargar({ semanal: true });
+    const turno = await uno("select id from reservas limit 1");
+    await falla("insert into reservas (club_id) values ($1)", [club], /permission denied/);
+    await falla("update reservas set precio = 1", [], /permission denied/);
+    await falla("delete from reservas", [], /permission denied/);
+    await falla("select private.extender_turnos_fijos()", [], /permission denied/);
+    for (const quien of ["jugador", "ajeno"]) {
+      await como(quien);
+      expect((await db.query("select * from reservas")).rows).toEqual([]);
+      expect((await db.query("select * from turnos_fijos")).rows).toEqual([]);
+      await noCarga({ canchas: [cancha2] }, /Solo el equipo/);
+      await falla("select cancelar_turno($1)", [turno], /Solo el equipo/);
+      await falla("select editar_turno($1, $2, $3, 600, 690)", [turno, cancha, hoy], /Solo el equipo/);
+    }
+    // Ni con su propio club puede usar una cancha de otro.
+    await falla(CARGAR, [otroClub, ...datos().slice(1)], /no está en uso/);
+    await como(null);
+    await falla("select * from reservas", [], /permission denied/);
+    await falla("select cancelar_turno($1)", [turno], /permission denied/);
   });
 });

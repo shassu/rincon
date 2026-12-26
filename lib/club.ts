@@ -42,7 +42,7 @@ export const obtenerPersonal = cache(async (): Promise<Personal | null> => {
 export async function entrar(): Promise<never> {
   const supabase = await crearCliente();
   await supabase.rpc("vincular_cuenta").throwOnError();
-  redirect((await obtenerPersonal()) ? "/panel/canchas" : "/mi-ficha");
+  redirect((await obtenerPersonal()) ? "/panel/grilla" : "/mi-ficha");
 }
 
 /** Para páginas del panel: deja pasar al equipo del club y manda al resto a su ficha. */
