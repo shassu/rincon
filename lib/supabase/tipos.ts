@@ -1,14 +1,16 @@
 // Tipos de la base, escritos a mano a partir de las migraciones: si cambia una, actualizarlos acá.
-type Tabla<Row, Insert, Generadas extends string = never> = {
+type Tabla<Row, Insert, Generadas extends string = never, Relaciones extends unknown[] = []> = {
   Row: Row;
   Insert: Insert;
   Update: Partial<Omit<Row, Generadas>>;
-  Relationships: [];
+  Relationships: Relaciones;
 };
 
 export type Deporte = "padel" | "futbol5";
 export type Posicion = "drive" | "reves";
 export type Rol = "dueno" | "encargado";
+export type TipoTurno = "partido" | "clase" | "torneo" | "otro";
+export type EstadoReserva = "confirmada" | "cancelada";
 
 type Fechas = { creado_en: string; actualizado_en: string };
 
@@ -83,7 +85,39 @@ export type Socio = Fechas & {
   busqueda: string;
 };
 
+/** Todo lo que ocupa una cancha: reservas con precio y también bloqueos. */
+export type Reserva = Fechas & {
+  id: string;
+  club_id: string;
+  cancha_id: string;
+  tipo: TipoTurno;
+  estado: EstadoReserva;
+  fecha: string;
+  inicio_min: number;
+  fin_min: number;
+  socio_id: string | null;
+  nombre: string;
+  telefono: string | null;
+  nota: string;
+  precio: number | null;
+  sena: number | null;
+  turno_fijo_id: string | null;
+  creado_por: string | null;
+  cancelado_por: string | null;
+  cancelado_en: string | null;
+};
+
 type Requerido<T, K extends keyof T> = Pick<T, K> & Partial<T>;
+
+type DatosTurno = {
+  p_fecha: string;
+  p_inicio_min: number;
+  p_fin_min: number;
+  p_socio: string | null;
+  p_nombre: string;
+  p_telefono: string | null;
+  p_nota: string;
+};
 
 export type Database = {
   __InternalSupabase: { PostgrestVersion: "17.2" };
@@ -103,6 +137,21 @@ export type Database = {
         Requerido<Omit<Socio, "busqueda">, "club_id" | "nombre" | "apellido" | "telefono">,
         "busqueda"
       >;
+      // Se escribe con cargar_turno, editar_turno y cancelar_turno.
+      reservas: Tabla<
+        Reserva,
+        never,
+        never,
+        [
+          {
+            foreignKeyName: "reservas_socio";
+            columns: ["club_id", "socio_id"];
+            isOneToOne: false;
+            referencedRelation: "socios";
+            referencedColumns: ["club_id", "id"];
+          },
+        ]
+      >;
     };
     Views: Record<never, never>;
     Functions: {
@@ -110,6 +159,22 @@ export type Database = {
         Args: { p_cancha: string; p_inicio: string; p_duracion_min: number };
         Returns: { tarifa_id: string; precio: number; sena: number }[];
       };
+      cotizar_turno: {
+        Args: { p_cancha: string; p_fecha: string; p_inicio_min: number; p_fin_min: number };
+        Returns: { precio: number; sena: number }[];
+      };
+      cargar_turno: {
+        Args: DatosTurno & {
+          p_club: string;
+          p_tipo: TipoTurno;
+          p_canchas: string[];
+          p_semanal: boolean;
+          p_saltear: boolean;
+        };
+        Returns: number;
+      };
+      editar_turno: { Args: DatosTurno & { p_id: string; p_cancha: string }; Returns: undefined };
+      cancelar_turno: { Args: { p_id: string; p_siguientes: boolean }; Returns: undefined };
       guardar_mi_ficha: {
         Args: {
           p_club: string;
@@ -123,7 +188,13 @@ export type Database = {
       guardar_mi_foto: { Args: { p_club: string; p_foto_path: string }; Returns: undefined };
       vincular_cuenta: { Args: Record<PropertyKey, never>; Returns: undefined };
     };
-    Enums: { deporte: Deporte; posicion: Posicion; rol_personal: Rol };
+    Enums: {
+      deporte: Deporte;
+      posicion: Posicion;
+      rol_personal: Rol;
+      tipo_turno: TipoTurno;
+      estado_reserva: EstadoReserva;
+    };
     CompositeTypes: Record<never, never>;
   };
 };

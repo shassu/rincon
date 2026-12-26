@@ -7,6 +7,7 @@ import { ROLES } from "@/lib/formato";
 export default async function LayoutPanel({ children }: { children: React.ReactNode }) {
   const { club, personal } = await exigirPersonal();
   const secciones: Seccion[] = [
+    { ruta: "/panel/grilla", nombre: "Grilla", icono: "grilla" },
     { ruta: "/panel/canchas", nombre: "Canchas", icono: "canchas" },
     { ruta: "/panel/socios", nombre: "Socios", icono: "socios" },
   ];
@@ -35,7 +36,7 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
           </form>
         </div>
       </aside>
-      <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-28 sm:px-8 lg:py-10">{children}</main>
+      <main className="mx-auto w-full min-w-0 max-w-6xl px-4 pt-6 pb-28 sm:px-8 lg:py-10">{children}</main>
     </div>
   );
 }

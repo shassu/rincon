@@ -1,8 +1,9 @@
-import type { Deporte, Posicion, Rol } from "./supabase/tipos";
+import type { Deporte, Posicion, Rol, TipoTurno } from "./supabase/tipos";
 
 export const DEPORTES: Record<Deporte, string> = { padel: "Pádel", futbol5: "Fútbol 5" };
 export const POSICIONES: Record<Posicion, string> = { drive: "Drive", reves: "Revés" };
 export const ROLES: Record<Rol, string> = { dueno: "Dueño", encargado: "Encargado" };
+export const TIPOS_TURNO: Record<TipoTurno, string> = { partido: "Reserva", clase: "Clase", torneo: "Torneo", otro: "Otro" };
 export const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 /** Los días como se leen acá: la semana arranca el lunes. */
 export const SEMANA = [1, 2, 3, 4, 5, 6, 0];

@@ -23,6 +23,8 @@ export function errorBase(error: ErrorBase): Resultado {
   if (error.hint === "tarifa_superpuesta") {
     return { error: "Ya hay otro precio para esa duración que se pisa con esos días y horarios." };
   }
+  // Reglas de la grilla: el mensaje de la base ya está escrito para la pantalla.
+  if (error.hint === "turno") return { error: error.message };
   // PGRST116: no se tocó ninguna fila, porque los permisos no lo dejan o ya no existe.
   if (error.code === "42501" || error.code === "PGRST116") return { error: "No tenés permiso para hacer eso." };
   console.error("Error de la base", error);
