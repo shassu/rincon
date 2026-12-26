@@ -10,7 +10,6 @@ Hace falta Node 22.
 
 ```bash
 npm install
-cp .env.example .env.local
 npm run dev
 ```
 
@@ -42,7 +41,7 @@ select id, 'correo@del.dueño', 'Nombre', 'dueno' from clubes where slug = 'rinc
 
 ## Al publicarla
 
-1. Cargar en el hosting las variables de `.env.example`, con `SITE_URL` en la dirección real.
+1. En Vercel, importar el repositorio y publicar. No hace falta cargar variables: las públicas están en `.env`. En otro hosting, definir `SITE_URL` con la dirección real.
 2. En Supabase, Authentication, URL Configuration: poner esa dirección como Site URL y agregar `https://la-direccion/auth/confirm` a las Redirect URLs.
 3. Conectar un servicio de correo (Resend) en Authentication, SMTP. El que trae Supabase es solo para pruebas.
 

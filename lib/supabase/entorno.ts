@@ -1,5 +1,5 @@
 function exigir(nombre: string, valor: string | undefined): string {
-  if (!valor) throw new Error(`Falta la variable ${nombre}. Copiá .env.example a .env.local.`);
+  if (!valor) throw new Error(`Falta la variable ${nombre}. Mirá el archivo .env.`);
   return valor;
 }
 

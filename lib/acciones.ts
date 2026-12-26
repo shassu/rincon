@@ -7,8 +7,8 @@ import type { Resultado } from "./resultado";
 type ErrorBase = { code?: string; message: string; hint?: string | null };
 
 const DUPLICADOS: Record<string, Resultado> = {
-  socios_telefono_unico: { campos: { telefono: "Ya hay un socio con ese teléfono" } },
-  socios_email_unico: { campos: { email: "Ya hay un socio con ese correo" } },
+  socios_telefono_unico: { campos: { telefono: "Ya hay un socio con ese teléfono (fijate también entre los dados de baja)" } },
+  socios_email_unico: { campos: { email: "Ya hay un socio con ese correo (fijate también entre los dados de baja)" } },
   canchas_club_id_nombre_key: { campos: { nombre: "Ya hay una cancha con ese nombre" } },
   personal_club_id_email_key: { campos: { email: "Esa persona ya está en el equipo" } },
 };
