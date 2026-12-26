@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--fuente), sans-serif;
+  /* Los colores del club salen de la base: los pone app/layout.tsx. */
+  --color-club: var(--club);
+  --color-sobre-club: var(--sobre-club);
+  --color-acento: var(--acento);
+  --color-sobre-acento: var(--sobre-acento);
+}
+
+@theme {
+  --color-fondo: #f2f5fa;
+  --color-tinta: #131a26;
+  --color-suave: #5a6577;
+  --color-linea: #d9e0ea;
+  --color-padel: #1f5bff;
+  --color-rojo: #c62838;
+  --color-verde: #0f7a47;
+  --shadow-tarjeta: 0 1px 2px rgb(19 26 38 / 0.04), 0 8px 24px rgb(19 26 38 / 0.06);
+}
+
+@layer base {
+  body {
+    background: var(--color-fondo);
+    color: var(--color-tinta);
+  }
+  select {
+    appearance: none;
+    background: #fff
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%235a6577' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1.500 5 5 5-5'/%3E%3C/svg%3E")
+      no-repeat right 1rem center;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-padel);
+    outline-offset: 2px;
+  }
+}
+
+/* Títulos y números: la misma letra, ancha, como en un tablero. */
+@utility titular {
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+@utility interruptor {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 3.25rem;
+  height: 2rem;
+  border-radius: 1rem;
+  background: #a9b4c4;
+  cursor: pointer;
+  transition: background 0.15s;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0.25rem auto auto 0.25rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.15s;
+  }
+  &:checked {
+    background: var(--color-padel);
+  }
+  &:checked::before {
+    transform: translateX(1.25rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
