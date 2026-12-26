@@ -26,8 +26,11 @@ function errorCuenta(error: { code?: string; message: string }): Resultado {
   return { error: conocido || "No se pudo completar. Probá de nuevo en un momento." };
 }
 
+/** La dirección a la que vuelven los enlaces de los correos. */
 async function sitio() {
   if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/$/, "");
+  // Vercel la carga sola: el dominio propio, o el .vercel.app si no hay uno.
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
   const h = await headers();
   return `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
 }
@@ -115,6 +118,9 @@ export async function guardarMiFicha(_: Resultado, datos: FormData): Promise<Res
         telefono: "Ese teléfono ya está en la ficha de otro socio. Si es la tuya, pedile al club que le cargue tu correo.",
       },
     };
+  }
+  if (error?.message.includes("socios_email_unico")) {
+    return { error: "Tu correo ya está en la ficha de otra cuenta. Avisale al club para que lo corrija." };
   }
   if (error) return errorBase(error);
 
