@@ -49,6 +49,12 @@ export function Grilla({ clubId, zona, ahora: ahoraInicial, fecha, dias, canchaS
     return () => clearInterval(reloj);
   }, [zona]);
 
+  useEffect(() => {
+    if (!aviso) return;
+    const espera = setTimeout(() => setAviso(""), 6000);
+    return () => clearTimeout(espera);
+  }, [aviso]);
+
   const semana = canchaSemana !== null;
   const horarioDe = (f: string) => horarios.find((h) => h.dia === diaSemana(f) && h.abierto);
   const abiertos = dias.flatMap((f) => horarioDe(f) ?? []);
@@ -133,7 +139,7 @@ export function Grilla({ clubId, zona, ahora: ahoraInicial, fecha, dias, canchaS
           aria-label="Ir a una fecha"
           value={fecha}
           onChange={(e) => e.target.value && router.push(direccion(e.target.value))}
-          className="h-11 rounded-xl border border-linea bg-white px-3 text-sm font-semibold"
+          className="h-11 min-w-0 rounded-xl border border-linea bg-white px-3 text-sm font-semibold max-sm:flex-1"
         />
         <nav aria-label="Vista" className="flex rounded-xl border border-linea bg-white p-1">
           {[false, true].map((s) => (
@@ -163,7 +169,7 @@ export function Grilla({ clubId, zona, ahora: ahoraInicial, fecha, dias, canchaS
         )}
       </div>
 
-      <div ref={marco} className={`${clasesTarjeta} relative h-[calc(100dvh-20rem)] min-h-96 overflow-auto sm:h-[calc(100dvh-14rem)]`}>
+      <div ref={marco} className={`${clasesTarjeta} relative isolate h-[calc(100dvh-20rem)] min-h-96 overflow-auto sm:h-[calc(100dvh-14rem)]`}>
         <div className="grid min-w-max" style={{ gridTemplateColumns: `3.5rem repeat(${columnas.length}, minmax(7rem, 1fr))` }}>
           <div className="sticky top-0 left-0 z-30 border-b border-linea bg-white" />
           {columnas.map(({ clave, cancha, fecha: f }) => (
@@ -239,18 +245,21 @@ export function Grilla({ clubId, zona, ahora: ahoraInicial, fecha, dias, canchaS
                       key={t.id}
                       type="button"
                       onClick={() => setAbierto({ turno: t.id })}
-                      className={`absolute inset-x-0.5 flex cursor-pointer flex-col overflow-hidden rounded-lg px-2 py-1 text-left text-xs leading-tight transition hover:brightness-110 ${COLORES[t.tipo]} ${
+                      className={`absolute inset-x-0.5 flex cursor-pointer flex-col overflow-clip rounded-lg px-2 py-1 text-left text-xs leading-tight transition hover:brightness-110 ${COLORES[t.tipo]} ${
                         f < ahora.fecha || (f === ahora.fecha && t.fin_min <= ahora.min) ? "opacity-55" : ""
                       }`}
                       style={{ top: `calc(${alto(t.inicio_min - desde)} + 1px)`, height: `calc(${alto(t.fin_min - t.inicio_min)} - 2px)` }}
                     >
-                      <span className="line-clamp-2 shrink-0 text-[0.8125rem] font-bold">{titular(t) || TIPOS_TURNO[t.tipo]}</span>
-                      <span className="tabular-nums">
-                        {hora(t.inicio_min)} a {hora(t.fin_min)}
+                      {/* En los turnos largos el texto acompaña al bajar por la grilla. */}
+                      <span className="sticky top-13 flex flex-col">
+                        <span className="line-clamp-2 shrink-0 text-[0.8125rem] font-bold">{titular(t) || TIPOS_TURNO[t.tipo]}</span>
+                        <span className="tabular-nums">
+                          {hora(t.inicio_min)} a {hora(t.fin_min)}
+                        </span>
+                        {(t.turno_fijo_id || t.tipo !== "partido") && (
+                          <span>{[t.tipo !== "partido" && titular(t) && TIPOS_TURNO[t.tipo], t.turno_fijo_id && "Fijo"].filter(Boolean).join(" · ")}</span>
+                        )}
                       </span>
-                      {(t.turno_fijo_id || t.tipo !== "partido") && (
-                        <span>{[t.tipo !== "partido" && titular(t) && TIPOS_TURNO[t.tipo], t.turno_fijo_id && "Fijo"].filter(Boolean).join(" · ")}</span>
-                      )}
                     </button>
                   ))}
                 {f === ahora.fecha && ahora.min >= desde && ahora.min <= hasta && (

@@ -79,11 +79,10 @@ export async function cargarTurno(datos: FormData): Promise<ResultadoTurno> {
     // La grilla se actualiza para que se vea qué lo ocupa.
     revalidatePath("/panel/grilla");
     if (ocupados.length === 1 && !libres) return { error: "Ese horario ya está ocupado en esa cancha." };
-    const { data: nombres } = await supabase.from("canchas").select("id, nombre").in("id", canchas);
-    const lista = ocupados.map(({ cancha, fecha }) => {
-      const nombre = nombres?.find((c) => c.id === cancha)?.nombre;
-      return semanal ? `${nombre} el ${fechaCorta(fecha)}` : nombre;
-    });
+    const { data: nombres } = await supabase.from("canchas").select("id, nombre").in("id", canchas).order("orden");
+    const lista = (nombres ?? []).flatMap(({ id, nombre }) =>
+      ocupados.filter((o) => o.cancha === id).map((o) => (semanal ? `${nombre} el ${fechaCorta(o.fecha)}` : nombre)),
+    );
     const resto = lista.length > 6 ? ` y ${lista.length - 6} más` : "";
     return { error: `Ya está ocupado: ${lista.slice(0, 6).join(", ")}${resto}.`, puedeSaltear: libres > 0 };
   }
